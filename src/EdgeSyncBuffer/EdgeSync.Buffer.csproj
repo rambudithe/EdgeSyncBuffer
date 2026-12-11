@@ -10,7 +10,8 @@
 
     <!-- NuGet Package Metadata -->
     <PackageId>EdgeSync.Buffer</PackageId>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
+    <PackageReleaseNotes>Add a runnable offline replay walkthrough and clarify buffer capacity and persistence.</PackageReleaseNotes>
     <Authors>Ram Budithe</Authors>
     <Company>Ram Budithe</Company>
     <Product>EdgeSyncBuffer</Product>
