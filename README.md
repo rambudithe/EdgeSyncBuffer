@@ -1,103 +1,56 @@
-# EdgeSyncBuffer
+# EdgeSync.Buffer
 
-**Offline-first IoT data pipeline for .NET** — guaranteed ordered delivery despite connectivity interruptions.
+Buffer .NET 8 IoT telemetry during an outage and replay it in write order when connectivity returns. Sequence numbers preserve write order even if the device clock moves backward.
 
 [![NuGet](https://img.shields.io/nuget/v/EdgeSync.Buffer.svg)](https://www.nuget.org/packages/EdgeSync.Buffer)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EdgeSync.Buffer.svg)](https://www.nuget.org/packages/EdgeSync.Buffer)
 [![CI](https://github.com/rambudithe/EdgeSyncBuffer/actions/workflows/ci.yml/badge.svg)](https://github.com/rambudithe/EdgeSyncBuffer/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
----
+## Try offline replay
 
-## The Problem
+What happens if the device clock jumps back one minute halfway through an outage? Run this local example with Git and the .NET 8 SDK. It restores [EdgeSync.Buffer 1.0.2 from NuGet](https://www.nuget.org/packages/EdgeSync.Buffer/1.0.2) and uses an in-memory receiver. No broker or cloud account is needed.
 
-When an IoT device at a branch location loses connectivity to the cloud, what happens to the telemetry it generates?
-
-In most .NET IoT deployments — **it is silently dropped.**
-
-`MQTTnet`'s `ManagedClient` reconnects automatically, but there is no built-in mechanism to:
-- Buffer messages locally during outages
-- Persist them to disk across process restarts
-- Replay them in **guaranteed chronological order** when connectivity returns
-
-In compliance-sensitive environments — financial institution surveillance, healthcare monitoring, industrial safety — that silent loss has real regulatory and operational consequences.
-
----
-
-## The Solution
-
-`EdgeSyncBuffer` provides an offline-first write guarantee:
-
-```
-Write always succeeds locally
-         ↓
-Entries buffered in-memory + persisted to disk
-         ↓
-Connectivity restored → all entries delivered to cloud
-         ↓
-Guaranteed sequence-number ordering — not FIFO, not timestamp order
+```sh
+git clone https://github.com/rambudithe/EdgeSyncBuffer.git
+cd EdgeSyncBuffer
+dotnet run --project samples/TenEventReplay/TenEventReplay.csproj
 ```
 
-### Why sequence numbers instead of timestamps?
+Watch the timestamps at readings 5 and 6. The clock moves from 12:00:05 to 11:59:06, but the receiver still gets IDs 1 through 10 in sequence. The [sample](https://github.com/rambudithe/EdgeSyncBuffer/tree/main/samples/TenEventReplay) checks that no readings arrived while offline and none remain pending after replay.
 
-Clock drift at edge devices during connectivity outages is common. A device that reconnects after an NTP correction may have timestamps that appear out of sequence. **Sequence numbers are assigned at write time and are immune to clock drift** — ensuring correct ordering regardless of device clock state.
+## Install in your project
 
-This is the key insight missing from most IoT buffer implementations.
-
----
-
-## Installation
-
-```bash
+```sh
 dotnet add package EdgeSync.Buffer
 ```
 
-Requires **.NET 8.0** or later.
-
----
-
-## Quick Start
+In a .NET 8 console app, replace `Program.cs` with this example.
 
 ```csharp
 using EdgeSync;
 
-// 1. Define your telemetry type
-public record CameraEvent(
-    string CameraId,
-    string EventType,
-    DateTime Timestamp,
-    float Confidence) : ITimestamped;
-
-// 2. Define your cloud upload function
-Task<SyncResult> UploadToCloud(IEnumerable<CameraEvent> batch, CancellationToken ct)
+Task<SyncResult> ReceiveAsync(IEnumerable<Reading> batch, CancellationToken ct)
 {
-    // Your Azure IoT Hub, AWS IoT Core, or REST API call here
-    await myCloudService.SendBatchAsync(batch, ct);
-    return SyncResult.Ok();
+    ct.ThrowIfCancellationRequested();
+    foreach (var reading in batch)
+        Console.WriteLine(reading.Id);
+    return Task.FromResult(SyncResult.Ok());
 }
 
-// 3. Create the buffer
-await using var buffer = new EdgeSyncBuffer<CameraEvent>(
-    options: new EdgeSyncOptions
-    {
-        MaxCapacity = 100_000,
-        BatchSize   = 500,
-        PersistPath = "/var/iot/camera_events.jsonl", // survives restarts
-    },
-    uploadFn: UploadToCloud,
-    logger:   new ConsoleEdgeSyncLogger());
-
-// 4. Write — always succeeds, even when offline
-await buffer.WriteAsync(new CameraEvent("CAM001", "MotionDetected", DateTime.UtcNow, 0.95f));
-
-// 5. When connectivity returns — ordered sync happens automatically
+await using var buffer = new EdgeSyncBuffer<Reading>(new EdgeSyncOptions(), ReceiveAsync);
+buffer.OnConnectivityLost();
+var now = DateTimeOffset.UtcNow;
+await buffer.WriteAsync(new Reading(1, now));
+await buffer.WriteAsync(new Reading(2, now.AddMinutes(-1)));
 await buffer.OnConnectivityRestoredAsync();
 
-// 6. When connectivity is lost — subsequent writes buffer locally
-buffer.OnConnectivityLost();
+record Reading(int Id, DateTimeOffset Timestamp) : ITimestamped;
 ```
 
----
+Expect 1 followed by 2. Replace the console receiver with your upload operation and report success only after the destination accepts the batch. Your app signals connectivity changes. For MQTT connection retries, see the [EdgeSync.Polly reconnect example](https://github.com/rambudithe/EdgeSync.Polly/tree/main/samples/ReconnectTrace).
+
+The default buffer lives in memory. Configure `PersistPath` for disk storage and size `MaxCapacity` for the expected outage. When the buffer fills, older entries can be evicted.
 
 ## Configuration
 
@@ -203,13 +156,6 @@ dotnet test
 # Build package locally
 dotnet pack src/EdgeSyncBuffer/EdgeSync.Buffer.csproj --configuration Release
 ```
-
----
-
-## Related Articles
-
-- [Offline-First IoT Data Pipelines in .NET](https://infoq.com) — InfoQ
-- [Building Resilient IoT Infrastructure for Enterprise Deployments](https://dzone.com) — DZone
 
 ---
 
