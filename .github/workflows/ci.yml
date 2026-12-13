@@ -52,14 +52,19 @@ jobs:
     name: Publish to NuGet
     needs: build-and-test
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publish the previously failed release once, on the first main update after its tag.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '688d563b1f5567f7a234b5e2582bff079fd82b04')
     permissions:
       contents: write
+      id-token: write
 
     steps:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
+        ref: ${{ github.ref == 'refs/heads/main' && '688d563b1f5567f7a234b5e2582bff079fd82b04' || github.sha }}
 
     - name: Setup .NET 8
       uses: actions/setup-dotnet@v4
@@ -68,7 +73,10 @@ jobs:
 
     - name: Extract version from tag
       id: version
-      run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      run: |
+        version=${GITHUB_REF#refs/tags/v}
+        if [[ "$GITHUB_REF" == refs/heads/main ]]; then version=1.0.3; fi
+        echo "VERSION=$version" >> "$GITHUB_OUTPUT"
 
     - name: Build
       run: dotnet build src/EdgeSyncBuffer/EdgeSync.Buffer.csproj --configuration Release
@@ -80,14 +88,23 @@ jobs:
           -p:PackageVersion=${{ steps.version.outputs.VERSION }} \
           --output ./artifacts
 
+    - name: Sign in to NuGet with GitHub OIDC
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: ram.budithe
+
     - name: Publish to NuGet.org
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
       run: |
         dotnet nuget push ./artifacts/*.nupkg \
-          --api-key ${{ secrets.NUGET_API_KEY }} \
+          --api-key "$NUGET_API_KEY" \
           --source https://api.nuget.org/v3/index.json \
           --skip-duplicate
 
     - name: Create GitHub Release
+      if: startsWith(github.ref, 'refs/tags/v')
       uses: softprops/action-gh-release@v2
       with:
         files: ./artifacts/*.nupkg
