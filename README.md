@@ -1,6 +1,6 @@
 # EdgeSync.Buffer
 
-Buffer .NET 8 IoT telemetry during an outage and replay it in write order when connectivity returns. Sequence numbers preserve write order even if the device clock moves backward.
+Buffer .NET IoT telemetry during an outage and replay it in write order when connectivity returns. Sequence numbers preserve write order even if the device clock moves backward.
 
 [![NuGet](https://img.shields.io/nuget/v/EdgeSync.Buffer.svg)](https://www.nuget.org/packages/EdgeSync.Buffer)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EdgeSync.Buffer.svg)](https://www.nuget.org/packages/EdgeSync.Buffer)
@@ -21,11 +21,13 @@ Watch the timestamps at readings 5 and 6. The clock moves from 12:00:05 to 11:59
 
 ## Install in your project
 
+Version 1.1.0 targets .NET 10 and .NET 8. Use .NET 10 for supported production deployments; .NET 8 is retained for legacy compatibility.
+
 ```sh
 dotnet add package EdgeSync.Buffer
 ```
 
-In a .NET 8 console app, replace `Program.cs` with this example.
+In a .NET 10 or .NET 8 console app, replace `Program.cs` with this example.
 
 ```csharp
 using EdgeSync;
@@ -150,7 +152,7 @@ Cloud SDK retries address transient HTTP failures. EdgeSyncBuffer addresses **co
 Issues and pull requests are welcome. Please open an issue describing the problem before submitting a PR for significant changes.
 
 ```bash
-# Run tests
+# Run tests on both target frameworks (install both SDKs)
 dotnet test
 
 # Build package locally
