@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,8 +10,8 @@
 
     <!-- NuGet Package Metadata -->
     <PackageId>EdgeSync.Buffer</PackageId>
-    <Version>1.0.3</Version>
-    <PackageReleaseNotes>Add a runnable offline replay walkthrough and clarify buffer capacity and persistence.</PackageReleaseNotes>
+    <Version>1.1.0</Version>
+    <PackageReleaseNotes>Add a .NET 10 target while retaining .NET 8 compatibility.</PackageReleaseNotes>
     <Authors>Ram Budithe</Authors>
     <Company>Ram Budithe</Company>
     <Product>EdgeSyncBuffer</Product>
